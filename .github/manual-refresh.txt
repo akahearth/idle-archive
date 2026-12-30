@@ -1,3 +1,3 @@
 Explicit manual refresh requested by repository owner via ChatGPT.
-Request: use a universal 60-second duration threshold for Shorts candidates
-Revision: 29fdee0573925c08b35f3b64dc4ef6177028eb55
+Request: publish comment translation links after Worker setup
+Revision: b1643e69a0a537efa4fa59c3d318aeb958b30777
