@@ -1,0 +1,46 @@
+# i-dle Archive
+i-dle公式YouTubeチャンネル（UCritGVo7pLJLUS8wEu32vow）専用の非公式動画ライブラリ。iPhone向け、ブラウザのみで利用可能です。
+
+## 初回セットアップ（約10分）
+1. GitHubで **新規** リポジトリ `idle-archive` を作成します。GitHub FreeでPagesを使う場合は **Public** を選びます。中身のコードと公開動画情報が一般公開されます。既存リポジトリにはアップロードしないでください。
+2. このディレクトリの中身をリポジトリのルートに配置します。隠しディレクトリ `.github/workflows/update.yml` も必須です。
+   - Gitが使えるPCなら、このフォルダで次を実行します（空のリポジトリを作った場合）：
+     ```sh
+     git init -b main
+     git add .
+     git commit -m "Create i-dle Archive"
+     git remote add origin https://github.com/＜ユーザー名＞/idle-archive.git
+     git push -u origin main
+     ```
+   - README付きで作成済みなら、まずリポジトリをcloneしてこの中身をコピーし、commit/pushします。
+3. [Google Cloud Console](https://console.cloud.google.com/) でプロジェクトを作成（課金を有効にしない）。「APIとサービス」→「ライブラリ」から **YouTube Data API v3** を有効化。「認証情報」→「認証情報を作成」→「APIキー」。キーのAPI制限をYouTube Data API v3に限定します。GitHubのホストはIPが変動するので、IP固定制限は設定しないでください。
+4. GitHubのリポジトリ → **Settings → Secrets and variables → Actions → Secrets → New repository secret** で `YOUTUBE_API_KEY` を登録。キーをコードやREADMEやチャットへ貼らないでください。
+5. 日本語自動翻訳を使う場合のみ、[Google AI Studio](https://aistudio.google.com/apikey) で課金を有効化していない無料枠プロジェクトのAPIキーを発行し、同じGitHub画面で `GEMINI_API_KEY` を登録します。続けて **Variables** タブに `GEMINI_MODEL` を追加し、AI Studioで無料枠かつgenerateContent対応と確認したモデルID（例: `gemini-3.5-flash-lite`。利用可能性はプロジェクトによります）を指定。未設定ならGeminiを呼び出しません。必要に応じて `GEMINI_MAX_REQUESTS`（既定10・上限20・0で停止）を指定します。モデルの有料フォールバックはありません。
+6. **Settings → Pages → Build and deployment → Source → GitHub Actions** を選択。
+7. **Actions → Update and publish archive → Run workflow** を実行。完了すると Pages のURLが表示されます（通常 `https://＜ユーザー名＞.github.io/idle-archive/`）。
+8. iPhoneのBraveでページを開き、必要なら共有メニューからホーム画面へ追加（OS・BraveバージョンによってはSafariの共有メニューが必要）。
+   「▶ Brave」はiOSのBrave用カスタムURLスキームを使います。機種・OS・ブラウザによって開かない場合は通常のYouTubeリンクを長押し、URLをコピーしてBraveで開きます。iOS設定からBraveをデフォルトブラウザに設定することもできますが、通常URLはYouTubeアプリへ転送される場合があります。
+
+## 動作仕様
+- 公式チャンネルのuploadsプレイリストを最後までページングし、動画IDを50件ずつvideos.listで取得。公開動画のみに限定。削除・非公開・限定公開は次回更新時に除外。
+- 日時は日本時間表示。視聴回数は取得時点の生値。取得不可の場合は非公開表示。サムネイルはYouTubeの配信URLを参照し、動画・音声は保存しません。
+- 日本語タイトルがYouTube APIで提供されていれば優先。その他はGeminiを明示設定した時だけ20件ずつ翻訳し、新しい順に毎日既定最大200件。前回正常公開したPagesデータから、原題が同じものの翻訳のみ再利用（既存データは30日以内に限る）。翻訳エラー・上限超過時には原文で閲覧可能。
+- 毎日04:23 JST前後にGitHub Actionsから取得・再公開。GitHubの混雑などで実行時刻は前後する場合があります。公開リポジトリで60日間活動がないとスケジュールが自動停止される場合がありますのでActionsを確認してください。
+- YouTube APIの消費量は、おおむね 1 + 2 × ceil(動画数 / 50)。3,000本で約121単位/回。実際の割当はGoogle Cloudコンソールで確認してください。
+- Shortsは公式APIに確実な公開判別フィールドがないため、#shorts等の明示や秒数（2024-10-15前60秒、以降180秒）から推定します。通常の短い横長動画も候補に入る可能性があります。
+- 活動期はリリース月基準の概算。ソロや日本活動などの厳密な活動期とは異なる場合があります。2026年以降は年次項目となり、新しいリリースごとの詳細な分類には手動メンテナンスが必要です。
+- 検索は原題・訳・分類・活動期、題名中のメンバー名（日英韓の別名）を対象にします。動画内容の実際の出演判定はしません。
+- 視聴済み・お気に入りは手動チェックで、現在の端末・ブラウザのみに保存。同期なし。Brave再生自体では自動チェックしません。
+- Git履歴にAPI由来の再生回数やサムネイルURLを保存せず、最新デプロイ成果物だけを使います。YouTube APIの更新原則に合わせて毎日更新し、30日更新されなければUIでは非表示になります。長期間停止する場合はActionsを再稼働するかPagesの公開を停止してください。
+- APIキーなしで実データは表示されません。テストでは架空の動画データのみを使用。API実接続とiPhone/Braveでの遷移は、設定後に実機検証が必要です。
+- 利用規約：[YouTube API Developer Policies](https://developers.google.com/youtube/terms/developer-policies)、[YouTube Data API quota](https://developers.google.com/youtube/v3/determine_quota_cost)、[GitHub Pages Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。
+- **非公式、非収益の個人用プロジェクトです。** 一般向けに公開運用する場合はYouTube APIの要件・ブランドガイドラインを改めて確認してください。
+
+## 開発・テスト
+Python 3.12 / Node.js 20以上推奨。依存パッケージ不要。
+```sh
+python -m unittest discover -s tests
+node --test tests/core.test.mjs
+python -m http.server 8000 --directory site
+```
+ブラウザで `http://localhost:8000` を開きます。初期状態はデータ未取得です。実データ取得時は環境変数でAPIキーを渡して `python scripts/update.py` を実行します。取得後の公開成果物はGitの対象外のdist/へ出力されます。実データのローカルプレビューには `python -m http.server 8000 --directory dist` を使います。
