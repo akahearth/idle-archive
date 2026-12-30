@@ -1,6 +1,10 @@
 name: Update and publish archive
 on:
   workflow_dispatch:
+  # Explicit manual refresh command via GitHub connector; ordinary code pushes never refresh.
+  push:
+    branches: [main]
+    paths: ['.github/manual-refresh.txt']
 permissions:
   contents: read
 concurrency:
