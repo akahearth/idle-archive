@@ -3,7 +3,7 @@ const VIDEO=/^[A-Za-z0-9_-]{11}$/;
 const MODEL="@cf/meta/m2m100-1.2b";
 const LIMIT=20;
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"};
-const json=(data,status=200)=>Response.json(data,{status,headers});
+const json=(data,status=200)=>Response.json(data,{status,headers:{...headers,"Content-Type":"application/json; charset=utf-8"}});
 class ApiError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 async function youtube(env,resource,params){
  if(!env.YOUTUBE_API_KEY)throw new ApiError("YouTube APIキーが未設定です。",503);
