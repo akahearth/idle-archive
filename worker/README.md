@@ -13,3 +13,7 @@
 韓国語・英語の公開トップレベルコメントを20件ずつ取得し、翻訳は操作時だけ最大20件ずつ実行。コメントや翻訳の永続保存なし。コメント並び順の「人気順」はYouTubeの関連度順で、いいね数順ではありません。韓国語・英語の判定は簡易判定です。1200文字超のコメントは先頭のみ翻訳します。YouTube APIとWorkers AIの無料枠は他の用途と共有される場合があります。無料枠を超えた場合はエラー表示となります。
 
 公式資料: [Worker Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)、[AIモデル](https://developers.cloudflare.com/workers-ai/models/m2m100-1.2b/)、[AI料金](https://developers.cloudflare.com/workers-ai/platform/pricing/)。
+
+## コメントの概要（任意）
+
+「コメントの概要も生成する」は初期状態OFF。一括翻訳の対象（最大20件）の原文だけをGemma 4で日本語要約します。対象ごとにAIリクエストを1回追加し、概要生成失敗時も翻訳結果は残します。既存のWorkers AIバインディングを使用するので追加のAPIキーは不要です。Workers AIの無料枠を翻訳と共有し、全コメントの傾向を示すものではありません。概要は永続保存しません。
