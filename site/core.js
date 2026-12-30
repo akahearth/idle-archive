@@ -8,7 +8,8 @@ const aliases = [
   [/soojin|수진|スジン/iu,"スジン soojin 수진"]
 ];
 export function searchText(v){const title=[v.title,v.ja,v.era,v.type].join(" ");return normalize(title+" "+aliases.filter(([re])=>re.test(title)).map(([,a])=>a).join(" "));}
-export function filtered(videos, {q="",era="",type="",sort="new",tab="all",showShorts=true,seen=new Set(),fav=new Set()}={}){
+export const DEFAULT_SORT="old", DEFAULT_SHOW_SHORTS=false;
+export function filtered(videos, {q="",era="",type="",sort=DEFAULT_SORT,tab="all",showShorts=DEFAULT_SHOW_SHORTS,seen=new Set(),fav=new Set()}={}){
  const terms=normalize(q).split(/\s+/).filter(Boolean);
  const result=videos.filter(v=>(!era||v.era===era)&&(!type||v.type===type)&&(showShorts||!v.short)&&(tab!=="seen"||seen.has(v.id))&&(tab!=="unseen"||!seen.has(v.id))&&(tab!=="fav"||fav.has(v.id))&&terms.every(t=>searchText(v).includes(t)));
  const newest=(a,b)=>String(b.date).localeCompare(String(a.date));
