@@ -51,3 +51,47 @@ test("summary is optional, bounded, and uses text only",async()=>{
  r=await worker.fetch(request("/api/summary",opts),{...env,AI:{run:async()=>{throw Error("quota")}}},ctx);assert.equal(r.status,502);
  r=await worker.fetch(request("/api/summary",opts),{...env,AI:{run:async()=>({choices:[{message:{content:""}}]})}},ctx);assert.equal(r.status,502);
 });
+
+test("manual public videos only, relevance order and metadata even when comments disabled",async()=>{
+ const original=globalThis.fetch;let privacy="public",disabled=false,commentCalls=0;
+ globalThis.fetch=async(url,opts)=>{
+  assert.equal(opts.headers["X-Goog-Api-Key"],"test");
+  if(url.pathname.endsWith("/videos")){assert.equal(url.searchParams.get("part"),"snippet,status,contentDetails,statistics");return Response.json({items:[{snippet:{channelId:"other",channelTitle:"External",title:"External video",publishedAt:"2025-01-01T00:00:00Z",thumbnails:{high:{url:"https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"}}},status:{privacyStatus:privacy},statistics:{viewCount:"123"},contentDetails:{duration:"PT3M12S"}}]});}
+  commentCalls++;assert.equal(url.searchParams.get("order"),"relevance");assert.equal(url.searchParams.get("maxResults"),"20");assert.equal(url.searchParams.has("pageToken"),false);
+  if(disabled)return Response.json({error:{errors:[{reason:"commentsDisabled"}]}},{status:403});
+  return Response.json({items:Array.from({length:22},(_,i)=>({snippet:{topLevelComment:{id:String(i),snippet:{textDisplay:"日本語です",likeCount:i}}}})),nextPageToken:"ignored"});
+ };
+ try{
+  const path="/api/comments?v=abcdefghijk&external=1&order=time&page=ignored";
+  let r=await worker.fetch(request(path),env,ctx),d=await r.json();assert.equal(r.status,200);assert.equal(d.video.channel,"External");assert.equal(d.video.views,"123");assert.equal(d.video.duration,"PT3M12S");assert.equal(d.items.length,20);assert.equal(d.next,"");
+  disabled=true;r=await worker.fetch(request(path),env,ctx);d=await r.json();assert.equal(d.video.title,"External video");assert.equal(d.items.length,0);assert.match(d.commentError,/無効/);
+  privacy="unlisted";assert.equal((await worker.fetch(request(path),env,ctx)).status,404);privacy="private";assert.equal((await worker.fetch(request(path),env,ctx)).status,404);assert.equal(commentCalls,2);
+  assert.equal((await worker.fetch(request(path),env,{})).status,401);
+ }finally{globalThis.fetch=original;}
+});
+test("manual multilingual translation only when requested",async()=>{
+ const e={...env,AI:{run:async(model,args)=>{assert.equal(model,"@cf/google/gemma-4-26b-a4b-it");assert.equal(JSON.parse(args.messages[1].content),"你好");return {choices:[{message:{content:"こんにちは"}}]};}}};
+ const opts={method:"POST",headers:{"Content-Type":"application/json",Origin:origin},body:JSON.stringify({items:[{id:"1",text:"你好"}],external:true})};
+ let r=await worker.fetch(request("/api/translate",opts),e,ctx);assert.equal((await r.json()).results[0].text,"こんにちは");
+ r=await worker.fetch(request("/api/translate",{...opts,body:JSON.stringify({items:[{id:"1",text:"你好"}]})}),e,ctx);assert.ok((await r.json()).results[0].error);
+});
+
+test("manual page automatically translates and summarizes all fetched originals",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ const html=await (await worker.fetch(request("/?v=abcdefghijk&external=1"),env,ctx)).text();
+ const script=html.match(/<script>([\s\S]+)<\/script>/)[1];
+ class Element{constructor(){this.children=[];this.value="relevance";this.hidden=false;this.textContent="";}append(...n){this.children.push(...n);}prepend(...n){this.children.unshift(...n);}replaceChildren(...n){this.children=n;}get lastChild(){return this.children.at(-1);}}
+ const nodes=new Map(),document={getElementById(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);},createElement(){return new Element();}};
+ const calls=[];
+ const fakeFetch=async(path,opts)=>{
+  calls.push([path,opts?.body?JSON.parse(opts.body):null]);
+  if(path.startsWith("/api/comments?"))return Response.json({title:"External",video:{title:"External",channel:"Other",views:"12",duration:"PT2M",date:"2025-01-01"},items:[{id:"1",text:"좋아요",lang:"ko",author:"a"},{id:"2",text:"こんにちは",lang:null,author:"b"},{id:"3",text:"你好",lang:null,author:"c"}],next:""});
+  if(path==="/api/translate")return Response.json({results:[{id:"1",text:"好き"},{id:"3",text:"こんにちは"}]});
+  if(path==="/api/summary")return Response.json({summary:"好意的な意見です。",count:3});
+  throw Error(path);
+ };
+ runInNewContext(script,{document,location:{search:"?v=abcdefghijk&external=1"},fetch:fakeFetch,URLSearchParams,Date,Number,encodeURIComponent});
+ for(let i=0;i<50&&calls.length<3;i++)await new Promise(r=>setTimeout(r,5));
+ await new Promise(r=>setTimeout(r,5));
+ assert.equal(calls.length,3);assert.match(calls[0][0],/external=1/);assert.deepEqual(calls[1][1],{items:[{id:"1",text:"좋아요"},{id:"3",text:"你好"}],external:true});assert.deepEqual(calls[2][1],{texts:["좋아요","こんにちは","你好"]});assert.equal(nodes.get("list").children.length,3);assert.equal(nodes.get("summaries").children.length,1);assert.equal(nodes.get("videoInfo").hidden,false);assert.equal(nodes.get("more").hidden,true);
+});
