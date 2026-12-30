@@ -25,7 +25,22 @@ export const needsKoreanTranslation = v => /[\u1100-\u11ff\u3130-\u318f\uac00-\u
 export function translateTitleUrl(title){const url=new URL("https://translate.google.com/");url.search=new URLSearchParams({sl:"ko",tl:"ja",text:String(title??""),op:"translate"}).toString();return url.href;}
 
 
-export function commentUrl(base,id){
+export function commentUrl(base,id,external=false){
  if(!/^[A-Za-z0-9_-]{11}$/.test(id)||typeof base!=="string"||!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/i.test(base))return "";
- const u=new URL(base);u.searchParams.set("v",id);return u.href;
+ const u=new URL(base);u.searchParams.set("v",id);if(external)u.searchParams.set("external","1");return u.href;
+}
+
+export function parseYouTubeUrl(input){
+ try{
+  const u=new URL(String(input??"").trim());
+  if(!["https:","http:"].includes(u.protocol)||u.username||u.password||u.port)return "";
+  const host=u.hostname.toLowerCase(),parts=u.pathname.split("/").filter(Boolean);
+  let id="";
+  if(host==="youtu.be"&&parts.length===1)id=parts[0];
+  else if(["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com"].includes(host)){
+   if(u.pathname==="/watch")id=u.searchParams.get("v")||"";
+   else if(parts.length===2&&["shorts","live","embed"].includes(parts[0]))id=parts[1];
+  }
+  return /^[A-Za-z0-9_-]{11}$/.test(id)?id:"";
+ }catch{return "";}
 }
