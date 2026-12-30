@@ -1,0 +1,54 @@
+name: Update and publish archive
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 19 * * *' # 04:23 JST
+permissions:
+  contents: read
+concurrency:
+  group: idle-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify data processing and UI logic
+        run: |
+          python -m unittest discover -s tests
+          node --test tests/core.test.mjs
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        id: pages
+      - name: Refresh public video data
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_MAX_REQUESTS: ${{ vars.GEMINI_MAX_REQUESTS || '10' }}
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: python scripts/update.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+          retention-days: 1
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
