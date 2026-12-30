@@ -1,0 +1,87 @@
+const CHANNEL="UCritGVo7pLJLUS8wEu32vow";
+const VIDEO=/^[A-Za-z0-9_-]{11}$/;
+const MODEL="@cf/meta/m2m100-1.2b";
+const LIMIT=20;
+const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"};
+const json=(data,status=200)=>Response.json(data,{status,headers});
+class ApiError extends Error{constructor(message,status=400){super(message);this.status=status;}}
+async function youtube(env,resource,params){
+ if(!env.YOUTUBE_API_KEY)throw new ApiError("YouTube APIキーが未設定です。",503);
+ const url=new URL("https://www.googleapis.com/youtube/v3/"+resource);
+ for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
+ const r=await fetch(url,{headers:{"X-Goog-Api-Key":env.YOUTUBE_API_KEY}});
+ const d=await r.json();
+ if(!r.ok){
+  const reason=d.error?.errors?.[0]?.reason;
+  if(reason==="commentsDisabled")throw new ApiError("この動画はコメント欄が無効です。",403);
+  if(["quotaExceeded","dailyLimitExceeded","rateLimitExceeded"].includes(reason))throw new ApiError("YouTube APIの利用上限に達しました。時間をおいてお試しください。",429);
+  throw new ApiError("YouTubeからコメントを取得できませんでした。",502);
+ }
+ return d;
+}
+export function language(text){
+ if(/[\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]/u.test(text))return "ko";
+ if(/[\u3040-\u30ff]/u.test(text))return null;
+ if(/[A-Za-z]/.test(text)&&!/[\u3400-\u9fff\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]/u.test(text))return "en";
+ return null;
+}
+async function comments(url,env){
+ const id=url.searchParams.get("v")||"";
+ const order=url.searchParams.get("order")||"relevance";
+ const page=url.searchParams.get("page")||"";
+ if(!VIDEO.test(id)||!["relevance","time"].includes(order)||page.length>512)throw new ApiError("動画IDまたは取得条件が無効です。");
+ const video=(await youtube(env,"videos",{part:"snippet,status",id})).items?.[0];
+ if(video?.snippet?.channelId!==CHANNEL||video?.status?.privacyStatus!=="public")throw new ApiError("公式チャンネルの公開動画のみ利用できます。",404);
+ const d=await youtube(env,"commentThreads",{part:"snippet",videoId:id,maxResults:String(LIMIT),order,textFormat:"plainText",...(page?{pageToken:page}:{})});
+ const items=(d.items||[]).map(i=>{
+  const c=i.snippet?.topLevelComment,s=c?.snippet;
+  if(!s||!c.id)return null;
+  return {id:c.id,text:s.textDisplay||"",author:s.authorDisplayName||"",likes:s.likeCount||0,date:s.publishedAt||"",lang:language(s.textDisplay||"")};
+ }).filter(Boolean);
+ return json({title:video.snippet.title,items,next:d.nextPageToken||""});
+}
+async function translate(request,env,url){
+ if(request.headers.get("Origin")!==url.origin||!request.headers.get("Content-Type")?.startsWith("application/json"))throw new ApiError("無効なリクエストです。",403);
+ if(!env.AI)throw new ApiError("Workers AIが未設定です。",503);
+ const raw=await request.text();
+ if(raw.length>30000)throw new ApiError("翻訳する文章が長すぎます。",413);
+ let items;try{items=JSON.parse(raw).items;}catch{throw new ApiError("無効な翻訳データです。");}
+ if(!Array.isArray(items)||!items.length||items.length>LIMIT||items.some(i=>!i||typeof i.id!=="string"||i.id.length>200||typeof i.text!=="string"||i.text.length>1200||!i.text.trim()))throw new ApiError("翻訳は一度に20件、各1200文字までです。");
+ const results=[];
+ for(let i=0;i<items.length;i+=4){
+  results.push(...await Promise.all(items.slice(i,i+4).map(async item=>{
+   const lang=language(item.text);
+   if(!lang)return {id:item.id,error:"韓国語・英語以外は自動翻訳の対象外です。"};
+   try{
+    const out=await env.AI.run(MODEL,{text:item.text,source_lang:lang,target_lang:"ja"});
+    if(typeof out?.translated_text!=="string"||!out.translated_text.trim())throw Error();
+    return {id:item.id,text:out.translated_text};
+   }catch{return {id:item.id,error:"翻訳できませんでした。無料枠や設定を確認し、再試行してください。"};}
+  })));
+ }
+ return json({results});
+}
+export default {async fetch(request,env,ctx){
+ try{
+  if(!ctx?.access||!env.OWNER_EMAIL)return json({error:"Accessと管理者メールアドレスの設定が必要です。"},401);
+  const identity=await ctx.access.getIdentity();
+  if(!identity?.email||identity.email.toLowerCase()!==env.OWNER_EMAIL.trim().toLowerCase())return json({error:"アクセスが許可されていません。"},403);
+  const url=new URL(request.url);
+  if(request.method==="GET"&&url.pathname==="/")return new Response(HTML,{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
+  if(request.method==="GET"&&url.pathname==="/api/comments")return await comments(url,env);
+  if(request.method==="POST"&&url.pathname==="/api/translate")return await translate(request,env,url);
+  return json({error:"ページが見つかりません。"},404);
+ }catch(e){return json({error:e instanceof ApiError?e.message:"処理に失敗しました。時間をおいてお試しください。"},e instanceof ApiError?e.status:502);}
+}};
+const HTML=String.raw`<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5f2"><title>コメント翻訳 | i-dle Archive</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5f2;color:#242124;font:16px/1.6 system-ui,-apple-system,sans-serif}main{max-width:760px;margin:auto;padding:18px 14px 40px}a{color:#962441}h1{font-size:26px;margin:12px 0 4px}h2{font-size:20px;overflow-wrap:anywhere;margin:8px 0 18px}p{margin:8px 0}.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}button,select{font:inherit;min-height:44px;border:1px solid #ddd5d5;border-radius:10px;background:white;color:#242124;padding:8px 12px}button{cursor:pointer}button.primary{background:#a82443;color:white;border-color:#a82443;font-weight:600}button:disabled{opacity:.5;cursor:default}article{background:white;border:1px solid #e1dcdc;border-radius:14px;padding:15px;margin:12px 0;overflow-wrap:anywhere}.meta{color:#746d6d;font-size:13px}.original,.translated{white-space:pre-wrap}.translated{background:#fcf0f3;border-radius:9px;padding:10px;color:#421c2a}.hint{font-size:13px;color:#746d6d}.error{color:#9b243e}#more{width:100%}[hidden]{display:none!important}
+</style></head><body><main><a href="https://akahearth.github.io/idle-archive/">← 動画ライブラリ</a><h1>コメント翻訳</h1><h2 id="title"></h2><a id="youtube" target="_blank" rel="noopener noreferrer">YouTubeで元のコメント欄を開く ↗</a><div class="tools"><label>表示順 <select id="order"><option value="relevance">人気順（関連度）</option><option value="time">新しい順</option></select></label><button id="all" class="primary" disabled>表示中の未翻訳20件まで翻訳</button></div><p class="hint">韓国語・英語をAIで日本語に翻訳します。原文も残ります。返信は対象外です。長文は先頭1200文字のみ翻訳します。</p><p id="status" role="status" aria-live="polite"></p><div id="list"></div><button id="more" hidden>さらに20件表示</button><p class="hint">データ提供: YouTube。翻訳: Cloudflare Workers AI。機械翻訳は誤訳することがあります。<br>公開コメントの本文のみ翻訳サービスに送信します。<br><a href="https://akahearth.github.io/idle-archive/privacy.html">プライバシー</a> · <a href="https://www.youtube.com/t/terms">YouTube利用規約</a></p></main><script>
+const $=id=>document.getElementById(id);const v=new URLSearchParams(location.search).get("v")||"";let next="",busy=false,entries=[];
+const make=(tag,cls,txt)=>{const n=document.createElement(tag);n.className=cls||"";if(txt!=null)n.textContent=txt;return n;};
+function controls(){ $("all").disabled=busy||!entries.some(e=>e.lang&&!e.done);$("more").disabled=busy;$("order").disabled=busy;for(const e of entries)if(e.button)e.button.disabled=busy||e.done; }
+async function api(path,opts){const r=await fetch(path,opts);let d;try{d=await r.json()}catch{throw Error("認証または通信に失敗しました。ページを再読み込みしてください。")}if(!r.ok)throw Error(d.error||"通信に失敗しました。");return d;}
+function draw(c){const article=make("article"),date=new Date(c.date);article.append(make("div","meta",c.author+" ・ "+(Number.isNaN(date.getTime())?"":date.toLocaleDateString("ja-JP"))+" ・ 👍 "+c.likes),make("p","original",c.text));const e={...c,done:false};if(c.lang&&c.text.trim()){const b=make("button","","日本語に翻訳");e.button=b;e.result=make("p","translated");e.result.hidden=true;b.onclick=()=>translate([e]);article.append(b,e.result);}else{e.lang=null;}const external=make("a","hint","Google翻訳で開く ↗");external.href="https://translate.google.com/?sl=auto&tl=ja&text="+encodeURIComponent(c.text.slice(0,1200))+"&op=translate";external.target="_blank";external.rel="noopener noreferrer";article.append(make("p"));article.lastChild.append(external);$("list").append(article);entries.push(e);}
+async function load(reset){if(busy)return;busy=true;if(reset){next="";entries=[];$("list").replaceChildren();$("more").hidden=true;}controls();$("status").textContent="取得中…";try{const q=new URLSearchParams({v,order:$("order").value,page:next});const d=await api("/api/comments?"+q);$("title").textContent=d.title;for(const c of d.items)if(!entries.some(e=>e.id===c.id))draw(c);next=d.next;$("more").hidden=!next;$("status").textContent=entries.length?entries.length+"件のコメント":"コメントはありません。";}catch(e){$("status").textContent=e.message;}finally{busy=false;controls();}}
+async function translate(items){if(busy||!items.length)return;busy=true;controls();$("status").textContent="翻訳中…";try{const d=await api("/api/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:items.map(e=>({id:e.id,text:e.text.slice(0,1200)}))})});let count=0;for(const r of d.results){const e=items.find(i=>i.id===r.id);if(!e)continue;e.result.hidden=false;e.result.textContent=r.text? "日本語訳："+r.text+(e.text.length>1200?"（先頭1200文字）":""):r.error;e.result.className=r.text?"translated":"error";if(r.text){e.done=true;e.button.textContent="翻訳済み";count++;}}$("status").textContent=count+" / "+items.length+"件を翻訳しました。";}catch(e){$("status").textContent=e.message;}finally{busy=false;controls();}}
+$("order").onchange=()=>load(true);$("more").onclick=()=>load(false);$("all").onclick=()=>translate(entries.filter(e=>e.lang&&!e.done).slice(0,20));if(/^[A-Za-z0-9_-]{11}$/.test(v)){$("youtube").href="https://www.youtube.com/watch?v="+v;load(true);}else{$("status").textContent="動画ライブラリから動画を選択してください。";$("youtube").hidden=true;$("order").disabled=true;}
+</script></body></html>`;

@@ -23,3 +23,9 @@ export function fresh(data,now=Date.now()){const age=now-Date.parse(data.updated
 // Only send the selected public video title when the visitor opens Google Translate.
 export const needsKoreanTranslation = v => /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(String(v.ja||v.title||""));
 export function translateTitleUrl(title){const url=new URL("https://translate.google.com/");url.search=new URLSearchParams({sl:"ko",tl:"ja",text:String(title??""),op:"translate"}).toString();return url.href;}
+
+
+export function commentUrl(base,id){
+ if(!/^[A-Za-z0-9_-]{11}$/.test(id)||typeof base!=="string"||!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/i.test(base))return "";
+ const u=new URL(base);u.searchParams.set("v",id);return u.href;
+}

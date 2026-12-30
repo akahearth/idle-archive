@@ -46,3 +46,8 @@ node --test tests/core.test.mjs
 python -m http.server 8000 --directory site
 ```
 ブラウザで `http://localhost:8000` を開きます。初期状態はデータ未取得です。実データ取得時は環境変数でAPIキーを渡して `python scripts/update.py` を実行します。取得後の公開成果物はGitの対象外のdist/へ出力されます。実データのローカルプレビューには `python -m http.server 8000 --directory dist` を使います。
+
+
+## コメント翻訳（オプション）
+
+Cloudflare Workerを利用した個人用コメント翻訳の設定は [worker/README.md](worker/README.md) を参照してください。既存の動画取得、手動更新の仕様は変更しません。

@@ -25,7 +25,7 @@ jobs:
       - name: Verify data processing and UI logic
         run: |
           python -m unittest discover -s tests
-          node --test tests/core.test.mjs
+          node --test tests/*.test.mjs
       - name: Configure Pages
         uses: actions/configure-pages@v5
         id: pages
@@ -37,6 +37,11 @@ jobs:
           GEMINI_MAX_REQUESTS: ${{ vars.GEMINI_MAX_REQUESTS || '10' }}
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
         run: python scripts/update.py
+      - name: Configure optional comments link
+        env:
+          COMMENTS_WORKER_URL: ${{ vars.COMMENTS_WORKER_URL }}
+        run: |
+          python scripts/comment_config.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -54,3 +59,4 @@ jobs:
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
