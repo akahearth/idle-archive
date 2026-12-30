@@ -10,3 +10,11 @@ test('links and expiry',()=>{assert.equal(decodeURIComponent(braveUrl(a.id).spli
 test("optional Korean title translation",()=>{const title="[#HASHTALK] EP.1 우기가 주문하는 방법 & 슈화";assert.equal(needsKoreanTranslation({title}),true);assert.equal(needsKoreanTranslation({title,ja:"ウギの注文方法"}),false);assert.equal(needsKoreanTranslation({title:"Music Video"}),false);assert.equal(needsKoreanTranslation({title:"ㄱ"}),true);const link=new URL(translateTitleUrl(title));assert.equal(link.origin,"https://translate.google.com");assert.equal(link.searchParams.get("sl"),"ko");assert.equal(link.searchParams.get("tl"),"ja");assert.equal(link.searchParams.get("text"),title);assert.equal(link.searchParams.get("op"),"translate");});
 
 test('default view is oldest first with Shorts hidden',()=>{const c={...b,id:"ccccccccccc",date:"2022-01-01"};assert.equal(DEFAULT_SORT,"old");assert.equal(DEFAULT_SHOW_SHORTS,false);assert.deepEqual(filtered([b,a,c]),[c,b]);assert.deepEqual(filtered([b,a,c],{showShorts:true}),[c,a,b]);});
+
+test("manual YouTube URL validation",async()=>{
+ const {parseYouTubeUrl,commentUrl}=await import("../site/core.js"),id="abcdefghijk";
+ for(const url of ["https://www.youtube.com/watch?v="+id+"&t=20","https://youtu.be/"+id+"?si=abc","https://youtube.com/shorts/"+id,"https://m.youtube.com/live/"+id,"https://youtube.com/embed/"+id,"https://music.youtube.com/watch?v="+id])assert.equal(parseYouTubeUrl(url),id);
+ for(const url of ["https://youtube.com.evil.test/watch?v="+id,"https://evil.test/youtu.be/"+id,"https://www.youtube.com/playlist?list="+id,"https://youtu.be/short","javascript:alert(1)","https://user:password@youtu.be/"+id,"https://youtu.be/"+id+"/extra"])assert.equal(parseYouTubeUrl(url),"");
+ const base="https://idle-comments.example.workers.dev";
+ assert.equal(commentUrl(base,id,true),base+"/?v="+id+"&external=1");assert.equal(commentUrl(base,id),base+"/?v="+id);
+});
