@@ -1,4 +1,4 @@
-import {filtered,duration,watchUrl,braveUrl,fresh} from "./core.js";
+import {filtered,duration,watchUrl,braveUrl,fresh,needsKoreanTranslation,translateTitleUrl} from "./core.js";
 const $=id=>document.getElementById(id), storeKey="idle.archive.v1";
 let saved={};try{saved=JSON.parse(localStorage.getItem(storeKey)||"{}")||{}}catch{}
 const safeSet=v=>new Set(Array.isArray(v)?v:[]);
@@ -13,6 +13,7 @@ function makeVideo(v){
  thumb.append(image,el("span","duration",duration(v.seconds)));card.append(thumb);
  const d=el("div","detail"),tags=el("div","tags");tags.append(el("span","kind",v.type||"その他"),el("span","",v.era||"未分類"));if(v.short&&v.type!=="Shorts候補")tags.append(el("span","","短尺候補"));d.append(tags);
  d.append(el("h3","jp",v.ja||v.title));if(v.ja&&v.ja!==v.title)d.append(el("p","original",v.title));
+ if(needsKoreanTranslation(v)){const tr=el("a","translateLink","日本語に翻訳 ↗");tr.href=translateTitleUrl(v.title);tr.target="_blank";tr.rel="noopener noreferrer";tr.setAttribute("aria-label","日本語に翻訳: "+v.title+"（Google翻訳・別タブ）");d.append(tr);}
  const date=new Date(v.date), formatted=Number.isNaN(date.getTime())?"—":new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
  const meta=el("div","meta");meta.append(el("span","",formatted),el("span","",v.views==null?"再生回数非公開":Number(v.views).toLocaleString("ja-JP")+" 回"));d.append(meta);
  const controls=el("div","controls"),play=el("a","play","▶ Brave");play.href=braveUrl(v.id);play.setAttribute("aria-label","Braveで再生: "+v.title);

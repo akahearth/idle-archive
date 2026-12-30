@@ -18,3 +18,7 @@ export function duration(n){if(n==null)return "—";const h=Math.floor(n/3600),m
 export const watchUrl=id=>"https://www.youtube.com/watch?v="+encodeURIComponent(id);
 export const braveUrl=id=>"brave://open-url?url="+encodeURIComponent(watchUrl(id));
 export function fresh(data,now=Date.now()){const age=now-Date.parse(data.updatedAt);return Number.isFinite(age)&&age>=-300000&&age<30*86400000;}
+
+// Only send the selected public video title when the visitor opens Google Translate.
+export const needsKoreanTranslation = v => /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(String(v.ja||v.title||""));
+export function translateTitleUrl(title){const url=new URL("https://translate.google.com/");url.search=new URLSearchParams({sl:"ko",tl:"ja",text:String(title??""),op:"translate"}).toString();return url.href;}
