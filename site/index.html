@@ -16,7 +16,8 @@
 <div class="filters"><label>活動期<select id="era"><option value="">すべて</option></select></label><label>種類<select id="type"><option value="">すべて</option></select></label><label>並べ替え<select id="sort"><option value="new">新しい順</option><option value="old">古い順</option><option value="popular">再生回数順</option><option value="long">長い順</option><option value="short">短い順</option></select></label></div>
 <div class="shortRow"><label class="check"><input id="showShorts" type="checkbox" checked> Shorts候補を表示</label><button id="reset" class="quiet">条件をリセット</button></div>
 </div>
-<section class="resultsHead"><div><h2 id="count">読み込み中…</h2><p id="updated" aria-live="polite"></p></div><button id="reload" class="quiet">再読み込み ↻</button></section>
+<section class="resultsHead"><div><h2 id="count">読み込み中…</h2><p id="updated" aria-live="polite"></p></div><div class="updateActions"><a class="updateLink" href="https://github.com/akahearth/idle-archive/actions/workflows/update.yml" target="_blank" rel="noopener noreferrer" aria-describedby="updateHelp">情報を更新 ↗</a><button id="reload" class="quiet">再読み込み ↻</button></div></section>
+<p id="updateHelp" class="updateHelp">情報更新は手動です。GitHubで「Run workflow」を実行し、完了後に再読み込みしてください。</p>
 <div id="notice" class="notice" hidden></div>
 <div class="list" id="list"></div><button id="more" class="more" hidden>さらに表示</button>
 </main>
