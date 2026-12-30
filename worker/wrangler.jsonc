@@ -1,0 +1,11 @@
+{
+  "name": "idle-comments",
+  "main": "comments.js",
+  "compatibility_date": "2026-08-14",
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "ai": {
+    "binding": "AI"
+  }
+}
