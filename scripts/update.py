@@ -32,7 +32,7 @@ def duration(s):
 def classify(title, description, seconds, date):
     explicit=bool(re.search(r"#shorts\b|#쇼츠\b|#ショート", title+" "+description,re.I))
     # Duration alone isn't authoritative: vertical/square aspect ratio is not exposed by public Data API.
-    short=explicit or (seconds is not None and 0<seconds<=(180 if date[:10]>="2024-10-15" else 60))
+    short=explicit or (seconds is not None and 0<seconds<=60)
     if explicit:return "Shorts候補", True
     for pattern, kind in [
         (r"teaser|티저|トレーラー|trailer|highlight medley|track list","ティザー"),
