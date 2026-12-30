@@ -63,7 +63,8 @@ async function translate(request,env,url){
 }
 export default {async fetch(request,env,ctx){
  try{
-  if(!ctx?.access||!env.OWNER_EMAIL)return json({error:"Accessと管理者メールアドレスの設定が必要です。"},401);
+  if(!ctx?.access)return json({error:"コメント専用Workerのコードは稼働中です。Cloudflare Accessによる本人確認を有効にしてください。"},401);
+  if(!env.OWNER_EMAIL)return json({error:"管理者メールアドレス OWNER_EMAIL が未設定です。"},503);
   const identity=await ctx.access.getIdentity();
   if(!identity?.email||identity.email.toLowerCase()!==env.OWNER_EMAIL.trim().toLowerCase())return json({error:"アクセスが許可されていません。"},403);
   const url=new URL(request.url);
