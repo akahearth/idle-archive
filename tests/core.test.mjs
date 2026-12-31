@@ -18,3 +18,11 @@ test("manual YouTube URL validation",async()=>{
  const base="https://idle-comments.example.workers.dev";
  assert.equal(commentUrl(base,id,true),base+"/?v="+id+"&external=1");assert.equal(commentUrl(base,id),base+"/?v="+id);
 });
+
+test("source filter includes legacy official records; combines with other filters",()=>{
+ const cube={...b,id:"ccccccccccc",source:"cube",date:"2018-05-10"},official={...a,source:"idle"};
+ assert.deepEqual(filtered([official,b,cube],{showShorts:true}),[cube,official,b]);
+ assert.deepEqual(filtered([official,b,cube],{source:"cube",showShorts:true}),[cube]);
+ assert.deepEqual(filtered([official,b,cube],{source:"idle",showShorts:true}),[official,b]);
+ assert.deepEqual(filtered([official,b,cube],{source:"cube",tab:"fav",fav:new Set([cube.id])}),[cube]);
+});
