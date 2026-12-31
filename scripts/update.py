@@ -1,11 +1,16 @@
 """Refresh public videos using official APIs; no third-party dependencies."""
-import os, json, re, time, shutil, datetime as dt
+import os, json, re, time, shutil, unicodedata, datetime as dt
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode, urlsplit
 from urllib.error import HTTPError, URLError
 
 CHANNEL = "UCritGVo7pLJLUS8wEu32vow"
+CUBE_CHANNEL = "UC3lz95UPhKJW1aS3_za6SuQ"
+SOURCES = {CHANNEL:"idle", CUBE_CHANNEL:"cube"}
+# Curated exceptions by video ID, applied only to public uploads of United CUBE.
+CUBE_INCLUDE = set()
+CUBE_EXCLUDE = set()
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 DIST = ROOT / "dist"
@@ -46,6 +51,31 @@ def classify(title, description, seconds, date):
         if re.search(pattern,title,re.I):return kind, short
     return ("Shorts候補" if short else "その他"),short
 
+# Conservative rules: titles first, official description links only for ambiguous series/name.
+GROUP = re.compile(r"(?<![a-z0-9])(?:\(\s*g\s*\)\s*-?\s*i\s*[- ]?\s*dle|g\s*[- ]?\s*i\s*[- ]?\s*dle|i\s*-\s*dle)(?![a-z0-9])|(?:\(\s*여자\s*\)|여자)\s*아이들|(?:ジー)?アイドゥル|\(女\)\s*アイドル",re.I)
+OTHER_ARTIST = re.compile(r"(?<![a-z0-9])(?:BTOB|PENTAGON|CLC|LIGHTSUM|NOWZ|NOWADAYS|BEAST|4MINUTE|TROUBLE\s*MAKER|HYUNA|JANG\s*HYUNSEUNG|SEONHO|YOO\s*SEONHO|KWON\s*SOHYUN|SHINWON|HUI|JINHO|KINO|WOOS[E]?OK)(?![a-z0-9])|비투비|펜타곤|씨엘씨|라잇썸|나우어데이즈|나우즈|비스트|포미닛|현아|트러블메이커|유선호|권소현|신원|후이|진호|키노|우석|ライトサム|ペンタゴン",re.I)
+MEMBER = r"(?:미연|민니|소연|전소연|우기|슈화|수진|miyeon|minnie|(?:jeon\s+)?soyeon|yuqi|shuhua|soojin)"
+MEMBER_FIRST = re.compile(r"^[\s\[(【]*"+MEMBER+r"(?=$|[\s\])】(：:|/\-–—])",re.I)
+SOLO = re.compile(r"\bsolo\b|솔로|ソロ",re.I)
+JOINT = re.compile(r"united\s*cube\s*(?:concert|family)|cube\s*(?:family|entertainment).*(?:greeting|인사|콘서트)|합동|합동무대|合同|全所属",re.I)
+SERIES = re.compile(r"(?<![a-z0-9])i\s*-\s*(?:talk|log)(?![a-z0-9])",re.I)
+OFFICIAL_LINK = re.compile(r"(?:youtube\.com/(?:@i_dle|@gidleofficial|(?:user/|c/)?gidleofficial|channel/UCritGVo7pLJLUS8wEu32vow)(?![a-z0-9_-])|/\s*gidleofficial\b|(?:\(g\)\s*-?\s*i[- ]?dle|\(여자\)\s*아이들)\s*official\s+youtube\s*:)",re.I)
+
+def normalize_title(text):
+    return unicodedata.normalize("NFKC",text or "").translate(str.maketrans("‐‑‒–—−","------"))
+
+def cube_match(video_id, title, description=""):
+    if video_id in CUBE_EXCLUDE:return False
+    if video_id in CUBE_INCLUDE:return True
+    t=normalize_title(title)
+    # A title naming another Cube act, a collaboration, or a member-first solo is ambiguous:
+    # keep out until explicitly curated. Other artist names in generic descriptions don't count.
+    if OTHER_ARTIST.search(t) or JOINT.search(t) or MEMBER_FIRST.search(t) or (SOLO.search(t) and re.search(MEMBER,t,re.I)):return False
+    if GROUP.search(t):return True
+    if OFFICIAL_LINK.search(normalize_title(description)):
+        return bool(SERIES.search(t) or re.search(r"^\s*[\[【]?\s*(?:아이들|idle)(?=$|[\s\]】:|/\-])",t,re.I))
+    return False
+
 def request_json(url,headers=None,data=None):
     # Never log URLs/response body: API keys remain in secret headers.
     req=Request(url,headers=headers or {},data=data)
@@ -60,8 +90,9 @@ class YouTube:
         self.calls+=1
         if self.calls>5000:raise RuntimeError("API request safety limit")
         return request_json("https://www.googleapis.com/youtube/v3/"+resource+"?"+urlencode(params),{"x-goog-api-key":self.key})
-    def collect(self):
-        channel=self.get("channels",part="contentDetails",id=CHANNEL)["items"]
+    def collect(self,channel_id=CHANNEL):
+        if channel_id not in SOURCES:raise ValueError("Unknown source")
+        channel=self.get("channels",part="contentDetails",id=channel_id)["items"]
         if len(channel)!=1:raise RuntimeError("公式チャンネルの取得に失敗")
         playlist=channel[0]["contentDetails"]["relatedPlaylists"]["uploads"]
         ids=[]; tokens=set(); token=None
@@ -82,8 +113,9 @@ class YouTube:
             for item in data.get("items",[]):
                 if item.get("status",{}).get("privacyStatus")!="public":continue
                 s=item["snippet"]
-                if s.get("channelId")!=CHANNEL:continue
+                if s.get("channelId")!=channel_id:continue
                 title=s["title"]; date=s["publishedAt"]
+                if channel_id==CUBE_CHANNEL and not cube_match(item["id"],title,s.get("description","")):continue
                 sec=duration(item.get("contentDetails",{}).get("duration"))
                 kind,short=classify(title,s.get("description",""),sec,date)
                 thumbs=s.get("thumbnails",{})
@@ -91,9 +123,17 @@ class YouTube:
                 localized=s.get("localized",{}).get("title","")
                 ja=localized if localized and localized!=title else (title if str(s.get("defaultLanguage","")).startswith("ja") else "")
                 view=item.get("statistics",{}).get("viewCount")
-                videos.append(dict(id=item["id"],date=date,title=title,ja=ja,jaSource="YouTube" if ja else None,views=int(view) if view is not None else None,seconds=sec,thumbnail=thumbnail,url="https://www.youtube.com/watch?v="+item["id"],era=era(date),type=kind,short=short))
+                videos.append(dict(id=item["id"],source=SOURCES[channel_id],channelId=channel_id,date=date,title=title,ja=ja,jaSource="YouTube" if ja else None,views=int(view) if view is not None else None,seconds=sec,thumbnail=thumbnail,url="https://www.youtube.com/watch?v="+item["id"],era=era(date),type=kind,short=short))
         if not videos:raise RuntimeError("公開動画0件のため公開を中止")
         return sorted(videos,key=lambda v:v["date"],reverse=True)
+
+    def collect_all(self):
+        official=self.collect(CHANNEL)
+        cube=self.collect(CUBE_CHANNEL)
+        # Keep one record per actual video ID; distinct uploads of the same title remain distinct.
+        merged={v["id"]:v for v in cube}
+        merged.update({v["id"]:v for v in official})
+        return sorted(merged.values(),key=lambda v:v["date"],reverse=True)
 
 def chunks(seq,n):
     for i in range(0,len(seq),n):yield seq[i:i+n]
@@ -138,12 +178,12 @@ def translate(videos,prior,key,model,max_requests):
 def main():
     key=os.getenv("YOUTUBE_API_KEY")
     if not key:raise SystemExit("YOUTUBE_API_KEY が未設定です。")
-    yt=YouTube(key);videos=yt.collect()
+    yt=YouTube(key);videos=yt.collect_all()
     prior=load_prior(os.getenv("PAGES_URL",""))
     translate(videos,prior,os.getenv("GEMINI_API_KEY"),os.getenv("GEMINI_MODEL","").removeprefix("models/"),min(20,max(0,int(os.getenv("GEMINI_MAX_REQUESTS","10")))))
-    data={"channelId":CHANNEL,"updatedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"videos":videos}
+    data={"channelId":CHANNEL,"channelIds":list(SOURCES),"updatedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"videos":videos}
     shutil.copytree(SITE,DIST,dirs_exist_ok=True)
     temp=DIST/"videos.tmp";temp.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf-8");temp.replace(DIST/"videos.json")
-    print(f"公開動画: {len(videos)}, API requests: {yt.calls}, 日本語題名: {sum(bool(v['ja']) for v in videos)}")
+    print(f"公開動画: {len(videos)}, i-dle: {sum(v['source']=='idle' for v in videos)}, United CUBE: {sum(v['source']=='cube' for v in videos)}, API requests: {yt.calls}, 日本語題名: {sum(bool(v['ja']) for v in videos)}")
 
 if __name__=="__main__":main()
