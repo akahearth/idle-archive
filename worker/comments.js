@@ -1,4 +1,5 @@
 const CHANNEL="UCritGVo7pLJLUS8wEu32vow";
+const CUBE_CHANNEL="UC3lz95UPhKJW1aS3_za6SuQ";
 const VIDEO=/^[A-Za-z0-9_-]{11}$/;
 const MODEL="@cf/meta/m2m100-1.2b";
 const SUMMARY_MODEL="@cf/google/gemma-4-26b-a4b-it";
@@ -34,7 +35,7 @@ async function comments(url,env){
  if(!VIDEO.test(id)||!["relevance","time"].includes(order)||page.length>512)throw new ApiError("動画IDまたは取得条件が無効です。");
  const video=(await youtube(env,"videos",{part:external?"snippet,status,contentDetails,statistics":"snippet,status",id})).items?.[0];
  if(!video?.snippet||video?.status?.privacyStatus!=="public")throw new ApiError("公開動画が見つかりません。非公開・限定公開・削除済みの動画は対象外です。",404);
- if(!external&&video.snippet.channelId!==CHANNEL)throw new ApiError("公式チャンネルの公開動画のみ利用できます。",404);
+ if(!external&&![CHANNEL,CUBE_CHANNEL].includes(video.snippet.channelId))throw new ApiError("公式チャンネル・United CUBEの公開動画のみ利用できます。",404);
  const metadata=external?{id,title:video.snippet.title,channel:video.snippet.channelTitle,date:video.snippet.publishedAt,views:video.statistics?.viewCount??null,duration:video.contentDetails?.duration??"",thumbnail:video.snippet.thumbnails?.high?.url||video.snippet.thumbnails?.medium?.url||video.snippet.thumbnails?.default?.url||""}:null;
  let d;
  try{d=await youtube(env,"commentThreads",{part:"snippet",videoId:id,maxResults:String(LIMIT),order:external?"relevance":order,textFormat:"plainText",...(!external&&page?{pageToken:page}:{})});}
