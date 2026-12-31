@@ -95,3 +95,14 @@ test("manual page automatically translates and summarizes all fetched originals"
  await new Promise(r=>setTimeout(r,5));
  assert.equal(calls.length,3);assert.match(calls[0][0],/external=1/);assert.deepEqual(calls[1][1],{items:[{id:"1",text:"좋아요"},{id:"3",text:"你好"}],external:true});assert.deepEqual(calls[2][1],{texts:["좋아요","こんにちは","你好"]});assert.equal(nodes.get("list").children.length,3);assert.equal(nodes.get("summaries").children.length,1);assert.equal(nodes.get("videoInfo").hidden,false);assert.equal(nodes.get("more").hidden,true);
 });
+
+test("United CUBE public videos use normal comment mode, other channels still restricted",async()=>{
+ const real=globalThis.fetch;let channel="UC3lz95UPhKJW1aS3_za6SuQ",privacy="public",calls=0;
+ globalThis.fetch=async(url)=>{if(url.pathname.endsWith("/videos"))return Response.json({items:[{snippet:{channelId:channel,title:"Group Video"},status:{privacyStatus:privacy}}]});calls++;return Response.json({items:[],nextPageToken:"next"});};
+ try{
+  const path="/api/comments?v=abcdefghijk";
+  let r=await worker.fetch(request(path),env,ctx);assert.equal(r.status,200);assert.equal((await r.json()).next,"next");assert.equal(calls,1);
+  privacy="unlisted";assert.equal((await worker.fetch(request(path),env,ctx)).status,404);privacy="public";channel="other";assert.equal((await worker.fetch(request(path),env,ctx)).status,404);assert.equal(calls,1);
+  assert.equal((await worker.fetch(request(path),env,{})).status,401);
+ }finally{globalThis.fetch=real;}
+});
