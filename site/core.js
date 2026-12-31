@@ -9,9 +9,9 @@ const aliases = [
 ];
 export function searchText(v){const title=[v.title,v.ja,v.era,v.type].join(" ");return normalize(title+" "+aliases.filter(([re])=>re.test(title)).map(([,a])=>a).join(" "));}
 export const DEFAULT_SORT="old", DEFAULT_SHOW_SHORTS=false;
-export function filtered(videos, {q="",era="",type="",sort=DEFAULT_SORT,tab="all",showShorts=DEFAULT_SHOW_SHORTS,seen=new Set(),fav=new Set()}={}){
+export function filtered(videos, {q="",era="",type="",source="",sort=DEFAULT_SORT,tab="all",showShorts=DEFAULT_SHOW_SHORTS,seen=new Set(),fav=new Set()}={}){
  const terms=normalize(q).split(/\s+/).filter(Boolean);
- const result=videos.filter(v=>(!era||v.era===era)&&(!type||v.type===type)&&(showShorts||!v.short)&&(tab!=="seen"||seen.has(v.id))&&(tab!=="unseen"||!seen.has(v.id))&&(tab!=="fav"||fav.has(v.id))&&terms.every(t=>searchText(v).includes(t)));
+ const result=videos.filter(v=>(!source||(v.source||"idle")===source)&&(!era||v.era===era)&&(!type||v.type===type)&&(showShorts||!v.short)&&(tab!=="seen"||seen.has(v.id))&&(tab!=="unseen"||!seen.has(v.id))&&(tab!=="fav"||fav.has(v.id))&&terms.every(t=>searchText(v).includes(t)));
  const newest=(a,b)=>String(b.date).localeCompare(String(a.date));
  return result.sort((a,b)=>sort==="old"?-newest(a,b):sort==="popular"?(b.views??-1)-(a.views??-1)||newest(a,b):sort==="long"?(b.seconds??-1)-(a.seconds??-1)||newest(a,b):sort==="short"?(a.seconds??Infinity)-(b.seconds??Infinity)||newest(a,b):newest(a,b));
 }
